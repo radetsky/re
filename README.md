@@ -2,7 +2,7 @@
 
 A small plain-text scratchpad for macOS, written in Swift with AppKit.
 
-<img src="docs/screenshot.png" width="287" alt="A re window showing an ASCII-art tree in green text on a black background">
+<img src="docs/screenshot.png" width="303" alt="A re window with a greeting, an ASCII-art tree, and a block cursor in green on a black background">
 
 **re does not save your text.** It cannot open or save files. When you close a window or quit the app, the text is gone, and there is no warning.
 
