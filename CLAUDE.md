@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Overview
 
-A small plain-text scratchpad for macOS, written in Swift with AppKit. The window title and app menu take their name from `AppDelegate.appName`. There is no file I/O: no open or save, and closing a window or quitting discards its text without a prompt.
+A small plain-text scratchpad for macOS, written in Swift with AppKit. The window title and app menu take their name from `AppDelegate.appName`. Open windows are saved and restored between launches. There is no way to open or save files of the user's choice.
 
 ## Build and run
 
@@ -21,11 +21,12 @@ There are no tests or lint configuration.
 
 ## Architecture
 
-All the app code is in one Swift source file in the root. The Makefile compiles every root `*.swift` file, so scripts go in subdirectories. Top-level code creates the `NSApplication`, assigns an `AppDelegate`, and starts the event loop. The UI is built in code, without nibs or storyboards.
+The app code is in the root Swift files: the UI and app logic, and the session storage. The Makefile compiles every root `*.swift` file, so scripts go in subdirectories. Top-level code creates the `NSApplication`, assigns an `AppDelegate`, and starts the event loop. The UI is built in code, without nibs or storyboards.
 
 - **App lifecycle:** the app can run as a bare binary or from its `.app` bundle. `AppDelegate` sets the `.regular` activation policy at launch, which the bare binary needs. The app keeps running after its last window closes, and a reopen event with no visible windows creates a new one.
-- **Ownership:** `NSApplication.delegate` is a weak reference, so the top-level `delegate` constant keeps the delegate alive. Windows have `isReleasedWhenClosed = false` and are held in `AppDelegate.windows`. A `willCloseNotification` observer removes each one when it closes.
-- **Editor:** each window has its own `NSTextView` inside a scroll view. There is no document model. Rich text, spell checking, link detection, and automatic text substitutions are turned off in `newWindow()`.
+- **Ownership:** `NSApplication.delegate` is a weak reference, so the top-level `delegate` constant keeps the delegate alive. Windows have `isReleasedWhenClosed = false` and are held in `AppDelegate.windows`. `AppDelegate` is each window's delegate: it confirms before closing a window with text and removes it when it closes.
+- **Session:** `SessionStore` keeps the text and frame of every open window in `session.json`, under an Application Support folder named after the bundle ID (the executable name for the bare binary). Saves are scheduled from the text storage delegate and also run when a window closes and before quitting. An unreadable file is renamed, never overwritten. If saving fails, quitting asks for confirmation. AppKit closes every window after the quit is approved, so `windowWillClose` does nothing once `isQuitting` is set.
+- **Editor:** each window has its own `NSTextView` inside a scroll view. There is no document model. Rich text, spell checking, link detection, and automatic text substitutions are turned off in `openWindow(restoring:)`.
 - **Font and colors:** all windows share the font, text color, and background color held by `AppDelegate`. Change them only through `setFont(_:)` (which also limits the size) and `setColors(text:background:)`. Both update every window through `applyStyle(to:)` and archive the values in `UserDefaults`. Archiving keeps the default system colors dynamic, so they still follow light and dark appearance after a restart. `NSFontManager.target` is the delegate, so `changeFont(_:)` is not sent to the active text view. The shared `NSColorPanel` edits one color at a time, and `showColorPanel` sets its action. Undo can restore text in an old font or color, so the `NSTextStorageDelegate` method applies the current ones to every edit. The bundled app stores preferences under its bundle ID, `local.re`. The bare binary uses its executable name, so the two have separate settings.
-- **Cursor:** `EditorTextView` draws the optional block cursor. `newWindow()` reads `layoutManager` to switch the view to TextKit 1, because `drawInsertionPoint` is not called under TextKit 2.
+- **Cursor:** `EditorTextView` draws the optional block cursor. `openWindow(restoring:)` reads `layoutManager` to switch the view to TextKit 1, because `drawInsertionPoint` is not called under TextKit 2.
 - **Menus:** `buildMenu()` uses the `item` and `submenu` helpers. An item with no target sends its action through the responder chain to the active text view, window, or app. "New Window" targets `AppDelegate` directly. Find uses the text view's built-in find bar, with the `NSTextFinder.Action` value passed as the menu item's tag.

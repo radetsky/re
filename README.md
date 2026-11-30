@@ -4,7 +4,9 @@ A small plain-text scratchpad for macOS, written in Swift with AppKit.
 
 <img src="docs/screenshot.png" width="303" alt="A re window with a greeting, an ASCII-art tree, and a block cursor in green on a black background">
 
-**re does not save your text.** It cannot open or save files. When you close a window or quit the app, the text is gone, and there is no warning.
+re keeps your open windows between launches. It saves them about a second after you type and again when you quit. Closing a window that has text asks for confirmation, and after that the text is gone for good. re cannot open or save files of your choice.
+
+The saved text is not encrypted. The installed app keeps it in `~/Library/Application Support/local.re/session.json`, and `./re` keeps its own in `~/Library/Application Support/re/`. Do not leave passwords or other secrets in a window.
 
 You can open several windows, undo and redo changes, and search with the find bar. You can also change the font, its size, and the text and background colors from the Format menu. These settings apply to every window and are remembered the next time you start the app. The default colors follow the system's light or dark appearance, but colors you choose stay the same in both. To go back to the defaults, choose Format > Reset Colors. Format > Block Cursor switches to a block cursor, and that choice is remembered too. The default is the system monospaced font at 13 points, and sizes can range from 8 to 96 points. Spell checking, smart quotes, smart dashes, and autocorrect are off by default.
 
@@ -25,9 +27,9 @@ make
 make install
 ```
 
-This builds `re.app` and copies it to `/Applications`, so you can open it from Spotlight or Finder. Run the same command to update it. If there is already a `re.app` in `/Applications`, it goes to the Trash first, which needs the `trash` command. Quit re before updating, and copy any text you want to keep.
+This builds `re.app` and copies it to `/Applications`, so you can open it from Spotlight or Finder. Run the same command to update it. If there is already a `re.app` in `/Applications`, it goes to the Trash first, which needs the `trash` command. Quit re before updating.
 
-The installed app and `./re` keep separate font and color settings.
+The installed app and `./re` keep separate settings and saved windows.
 
 ## Keyboard shortcuts
 

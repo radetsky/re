@@ -54,7 +54,8 @@ final class EditorTextView: NSTextView {
     }
 }
 
-final class AppDelegate: NSObject, NSApplicationDelegate, NSFontChanging, NSTextStorageDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSFontChanging,
+    NSTextStorageDelegate {
     private static let appName = "re"
     private static let fontKey = "font"
     private static let textColorKey = "textColor"
@@ -62,6 +63,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSFontChanging, NSText
     private static let blockCursorKey = "blockCursor"
     private static let defaultFontSize: CGFloat = 13
     private static let fontSizes: ClosedRange<CGFloat> = 8...96
+    private static let saveDelay: TimeInterval = 1
 
     private var font = AppDelegate.loadFont()
     private var textColor = AppDelegate.load(NSColor.self, forKey: textColorKey) ?? .textColor
@@ -69,14 +71,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSFontChanging, NSText
     private var usesBlockCursor = UserDefaults.standard.bool(forKey: blockCursorKey)
     private var windows: [NSWindow] = []
     private var cascadePoint = NSPoint.zero
+    private let session = SessionStore(folderName: Bundle.main.bundleIdentifier ?? AppDelegate.appName)
+    private var canSaveSession = true
+    private var hasReportedSaveFailure = false
+    private var isQuitting = false
+    private var saveTimer: Timer?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
         buildMenu()
         NSFontManager.shared.target = self
         NSFontManager.shared.setSelectedFont(font, isMultiple: false)
-        newWindow()
         NSApp.activate(ignoringOtherApps: true)
+        restoreSession()
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        isQuitting = saveSession() || confirmQuitWithoutSaving()
+        return isQuitting ? .terminateNow : .terminateCancel
+    }
+
+    /// Asks whether to quit although the windows could not be saved.
+    private func confirmQuitWithoutSaving() -> Bool {
+        let alert = destructiveAlert(
+            "Quit without saving?", "The open windows could not be saved. Their latest text will be lost.",
+            confirm: "Quit Anyway"
+        )
+        return alert.runModal() == .alertFirstButtonReturn
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -84,7 +105,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSFontChanging, NSText
         return true
     }
 
+    /// Opens an empty editor window.
     @objc func newWindow() {
+        openWindow()
+    }
+
+    /// Asks for confirmation before closing a window that has text.
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        guard textView(in: sender)?.string.isEmpty == false else { return true }
+        let alert = destructiveAlert("Close this window?", "Its text will be deleted.", confirm: "Close Window")
+        alert.beginSheetModal(for: sender) { response in
+            if response == .alertFirstButtonReturn { sender.close() }
+        }
+        return false
+    }
+
+    /// Removes a window closed before quitting from the app and the saved session.
+    func windowWillClose(_ notification: Notification) {
+        guard !isQuitting else { return }
+        windows.removeAll { $0 === notification.object as? NSWindow }
+        saveSession()
+    }
+
+    /// Opens an editor window, empty or with saved contents.
+    private func openWindow(restoring saved: SavedWindow? = nil) {
         let scroll = EditorTextView.scrollableTextView()
         let tv = scroll.documentView as! EditorTextView
         _ = tv.layoutManager
@@ -112,14 +156,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSFontChanging, NSText
         w.contentView = scroll
         w.isReleasedWhenClosed = false
         w.isRestorable = false
-        if windows.isEmpty { w.center() }
-        cascadePoint = w.cascadeTopLeft(from: cascadePoint)
-        windows.append(w)
-        NotificationCenter.default.addObserver(
-            forName: NSWindow.willCloseNotification, object: w, queue: .main
-        ) { [weak self, weak w] _ in
-            self?.windows.removeAll { $0 === w }
+        if let saved {
+            tv.string = saved.text
+            w.setFrame(saved.frame, display: false)
+            if !NSScreen.screens.contains(where: { $0.visibleFrame.intersects(w.frame) }) { w.center() }
+            cascadePoint = NSPoint(x: w.frame.minX, y: w.frame.maxY)
+        } else {
+            if windows.isEmpty { w.center() }
+            cascadePoint = w.cascadeTopLeft(from: cascadePoint)
         }
+        windows.append(w)
+        w.delegate = self
         w.makeKeyAndOrderFront(nil)
         w.makeFirstResponder(tv)
     }
@@ -173,10 +220,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSFontChanging, NSText
         UserDefaults.standard.set(usesBlockCursor, forKey: Self.blockCursorKey)
     }
 
-    /// Keeps edited text in the current font and color.
+    /// Keeps edited text in the current font and color, and schedules a save when characters change.
     func textStorage(_ textStorage: NSTextStorage, willProcessEditing editedMask: NSTextStorageEditActions,
                      range editedRange: NSRange, changeInLength delta: Int) {
         textStorage.addAttributes([.font: font, .foregroundColor: textColor], range: editedRange)
+        if editedMask.contains(.editedCharacters) { scheduleSave() }
     }
 
     /// Returns the saved font, or the default font if there is no valid saved one.
@@ -219,10 +267,80 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSFontChanging, NSText
 
     /// Applies the current font, colors, and cursor shape to every window.
     private func applyStyleToAllWindows() {
-        for window in windows {
-            guard let tv = (window.contentView as? NSScrollView)?.documentView as? EditorTextView else { continue }
-            applyStyle(to: tv)
+        windows.compactMap(textView(in:)).forEach(applyStyle(to:))
+    }
+
+    /// Returns the editor of a window, or nil if it has none.
+    private func textView(in window: NSWindow) -> EditorTextView? {
+        (window.contentView as? NSScrollView)?.documentView as? EditorTextView
+    }
+
+    /// Opens the saved windows, or an empty one if there are none.
+    private func restoreSession() {
+        do {
+            try session.load().forEach { openWindow(restoring: $0) }
+        } catch {
+            NSLog("Could not read the saved windows: %@", error.localizedDescription)
+            do {
+                let copy = try session.setAside()
+                showAlert("The saved windows could not be read", "The file was kept at \(copy.path).")
+            } catch {
+                canSaveSession = false
+                showAlert("The saved windows could not be read",
+                          "Nothing will be saved until this is fixed. \(error.localizedDescription)")
+            }
         }
+        if windows.isEmpty { openWindow() }
+    }
+
+    /// Saves the open windows within `saveDelay` seconds.
+    private func scheduleSave() {
+        guard saveTimer == nil else { return }
+        saveTimer = Timer.scheduledTimer(withTimeInterval: Self.saveDelay, repeats: false) { [weak self] _ in
+            guard let self, !saveSession(), !hasReportedSaveFailure else { return }
+            hasReportedSaveFailure = true
+            showAlert("Your text is not being saved", "Copy anything important somewhere else.")
+        }
+    }
+
+    /// Saves the open windows now and returns whether it succeeded.
+    @discardableResult
+    private func saveSession() -> Bool {
+        saveTimer?.invalidate()
+        saveTimer = nil
+        guard canSaveSession else { return false }
+        let saved = windows.compactMap { window in
+            textView(in: window).map { SavedWindow(text: $0.string, frame: window.frame) }
+        }
+        do {
+            try session.save(saved)
+            hasReportedSaveFailure = false
+            return true
+        } catch {
+            NSLog("Could not save the windows: %@", error.localizedDescription)
+            return false
+        }
+    }
+
+    /// Shows a message and waits for the user to dismiss it.
+    private func showAlert(_ message: String, _ details: String) {
+        let alert = NSAlert()
+        alert.messageText = message
+        alert.informativeText = details
+        alert.runModal()
+    }
+
+    /// Returns a warning with a destructive first button, which Return does not press, and a Cancel button.
+    private func destructiveAlert(_ message: String, _ details: String, confirm: String) -> NSAlert {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = message
+        alert.informativeText = details
+        let button = alert.addButton(withTitle: confirm)
+        button.hasDestructiveAction = true
+        button.keyEquivalent = ""
+        alert.addButton(withTitle: "Cancel")
+        return alert
     }
 
     /// Applies the current font, colors, and cursor shape to a text view.
