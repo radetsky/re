@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
-// redit - a small plain-text scratchpad for macOS
+// re - a small plain-text scratchpad for macOS
 // Copyright (C) 2026 Oleksii Radetskyi
 //
 // This program is free software: you can redistribute it and/or modify
@@ -24,14 +24,21 @@ func drawIcon() {
     NSGradient(starting: NSColor(srgbRed: 0.09, green: 0.10, blue: 0.13, alpha: 1),
                ending: NSColor(srgbRed: 0.22, green: 0.24, blue: 0.30, alpha: 1))!.draw(in: tile, angle: 90)
 
-    let letter = NSAttributedString(string: "r", attributes: [
-        .font: NSFont.monospacedSystemFont(ofSize: 600, weight: .bold),
+    let font = NSFont.monospacedSystemFont(ofSize: 400, weight: .bold)
+    let name = NSAttributedString(string: "re", attributes: [
+        .font: font,
         .foregroundColor: NSColor(srgbRed: 0.95, green: 0.95, blue: 0.93, alpha: 1),
     ])
-    letter.draw(at: NSPoint(x: 205, y: 205))
+    let gap: CGFloat = 15
+    let cursorSize = NSSize(width: 110, height: font.xHeight + 40)
+    let sideBearing = name.size().width * 0.05
+    let left = (1024 - name.size().width - gap - cursorSize.width - sideBearing) / 2
+    let baseline = (1024 - font.xHeight) / 2
+    name.draw(at: NSPoint(x: left, y: baseline + font.descender))
 
     NSColor(srgbRed: 1.0, green: 0.66, blue: 0.20, alpha: 1).setFill()
-    NSBezierPath(roundedRect: NSRect(x: 600, y: 330, width: 170, height: 360), xRadius: 20, yRadius: 20).fill()
+    let cursorOrigin = NSPoint(x: left + name.size().width + gap, y: baseline - 20)
+    NSBezierPath(roundedRect: NSRect(origin: cursorOrigin, size: cursorSize), xRadius: 16, yRadius: 16).fill()
 }
 
 /// Returns the icon rendered as PNG data with the given width and height in pixels.

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
-// redit - a small plain-text scratchpad for macOS
+// re - a small plain-text scratchpad for macOS
 // Copyright (C) 2026 Oleksii Radetskyi
 //
 // This program is free software: you can redistribute it and/or modify
@@ -55,7 +55,7 @@ final class EditorTextView: NSTextView {
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSFontChanging, NSTextStorageDelegate {
-    private static let appName = "redit"
+    private static let appName = "re"
     private static let fontKey = "font"
     private static let textColorKey = "textColor"
     private static let backgroundColorKey = "backgroundColor"

@@ -1,6 +1,6 @@
-BIN := redit
+BIN := re
 BUILD_DIR := build.noindex
-APP := $(BUILD_DIR)/redit.app
+APP := $(BUILD_DIR)/re.app
 ICONSET := $(BUILD_DIR)/AppIcon.iconset
 ICON := $(BUILD_DIR)/AppIcon.icns
 INSTALL_DIR := /Applications
@@ -26,7 +26,7 @@ $(APP): $(BIN) $(ICON) Info.plist Makefile
 	mkdir -p "$@/Contents/MacOS" "$@/Contents/Resources"
 	cp "$(ICON)" "$@/Contents/Resources/"
 	cp Info.plist "$@/Contents/Info.plist"
-	cp "$(BIN)" "$@/Contents/MacOS/redit"
+	cp "$(BIN)" "$@/Contents/MacOS/re"
 	codesign --force --sign - "$@"
 	touch "$@"
 
