@@ -1,0 +1,272 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//
+// redit - a small plain-text scratchpad for macOS
+// Copyright (C) 2026 Oleksii Radetskyi
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+import AppKit
+
+final class AppDelegate: NSObject, NSApplicationDelegate, NSFontChanging, NSTextStorageDelegate {
+    private static let appName = "redit"
+    private static let fontKey = "font"
+    private static let textColorKey = "textColor"
+    private static let backgroundColorKey = "backgroundColor"
+    private static let defaultFontSize: CGFloat = 13
+    private static let fontSizes: ClosedRange<CGFloat> = 8...96
+
+    private var font = AppDelegate.loadFont()
+    private var textColor = AppDelegate.load(NSColor.self, forKey: textColorKey) ?? .textColor
+    private var backgroundColor = AppDelegate.load(NSColor.self, forKey: backgroundColorKey) ?? .textBackgroundColor
+    private var windows: [NSWindow] = []
+    private var cascadePoint = NSPoint.zero
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApp.setActivationPolicy(.regular)
+        buildMenu()
+        NSFontManager.shared.target = self
+        NSFontManager.shared.setSelectedFont(font, isMultiple: false)
+        newWindow()
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag { newWindow() }
+        return true
+    }
+
+    @objc func newWindow() {
+        let scroll = NSTextView.scrollableTextView()
+        let tv = scroll.documentView as! NSTextView
+        tv.isRichText = false
+        tv.allowsUndo = true
+        tv.usesFindBar = true
+        tv.usesFontPanel = false
+        tv.textStorage?.delegate = self
+        applyStyle(to: tv)
+        tv.textContainerInset = NSSize(width: 6, height: 6)
+        tv.isAutomaticQuoteSubstitutionEnabled = false
+        tv.isAutomaticDashSubstitutionEnabled = false
+        tv.isAutomaticTextReplacementEnabled = false
+        tv.isAutomaticSpellingCorrectionEnabled = false
+        tv.isContinuousSpellCheckingEnabled = false
+        tv.isAutomaticLinkDetectionEnabled = false
+
+        let w = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 640, height: 420),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            backing: .buffered,
+            defer: false
+        )
+        w.title = Self.appName
+        w.contentView = scroll
+        w.isReleasedWhenClosed = false
+        w.isRestorable = false
+        if windows.isEmpty { w.center() }
+        cascadePoint = w.cascadeTopLeft(from: cascadePoint)
+        windows.append(w)
+        NotificationCenter.default.addObserver(
+            forName: NSWindow.willCloseNotification, object: w, queue: .main
+        ) { [weak self, weak w] _ in
+            self?.windows.removeAll { $0 === w }
+        }
+        w.makeKeyAndOrderFront(nil)
+        w.makeFirstResponder(tv)
+    }
+
+    /// Applies the font chosen in the font panel to every window.
+    func changeFont(_ sender: NSFontManager?) {
+        guard let sender else { return }
+        setFont(sender.convert(font))
+    }
+
+    /// Changes the font size in every window by the sender's tag, in points.
+    @objc func zoom(_ sender: NSMenuItem) {
+        setFont(font.withSize(font.pointSize + CGFloat(sender.tag)))
+    }
+
+    /// Restores the default font size in every window, keeping the current font.
+    @objc func resetZoom() {
+        setFont(font.withSize(Self.defaultFontSize))
+    }
+
+    /// Opens the color panel for choosing the text color.
+    @objc func showTextColorPanel() {
+        showColorPanel(title: "Text Color", color: textColor, action: #selector(changeTextColor(_:)))
+    }
+
+    /// Opens the color panel for choosing the background color.
+    @objc func showBackgroundColorPanel() {
+        showColorPanel(title: "Background Color", color: backgroundColor, action: #selector(changeBackgroundColor(_:)))
+    }
+
+    /// Applies the panel's color to the text in every window.
+    @objc func changeTextColor(_ sender: NSColorPanel) {
+        setColors(text: sender.color, background: backgroundColor)
+    }
+
+    /// Applies the panel's color to the background of every window.
+    @objc func changeBackgroundColor(_ sender: NSColorPanel) {
+        setColors(text: textColor, background: sender.color)
+    }
+
+    /// Restores the system text and background colors in every window.
+    @objc func resetColors() {
+        setColors(text: .textColor, background: .textBackgroundColor)
+    }
+
+    /// Keeps edited text in the current font and color.
+    func textStorage(_ textStorage: NSTextStorage, willProcessEditing editedMask: NSTextStorageEditActions,
+                     range editedRange: NSRange, changeInLength delta: Int) {
+        textStorage.addAttributes([.font: font, .foregroundColor: textColor], range: editedRange)
+    }
+
+    /// Returns the saved font, or the default font if there is no valid saved one.
+    private static func loadFont() -> NSFont {
+        guard let descriptor = load(NSFontDescriptor.self, forKey: fontKey),
+              let font = NSFont(descriptor: descriptor, size: 0)
+        else { return .monospacedSystemFont(ofSize: defaultFontSize, weight: .regular) }
+        return font
+    }
+
+    /// Applies a font to every window and saves it, with its size limited to `fontSizes`.
+    private func setFont(_ newFont: NSFont) {
+        let size = min(max(newFont.pointSize, Self.fontSizes.lowerBound), Self.fontSizes.upperBound)
+        font = newFont.withSize(size)
+        applyStyleToAllWindows()
+        NSFontManager.shared.setSelectedFont(font, isMultiple: false)
+        Self.save(font.fontDescriptor, forKey: Self.fontKey)
+    }
+
+    /// Applies the text and background colors to every window and saves them.
+    private func setColors(text: NSColor, background: NSColor) {
+        textColor = text
+        backgroundColor = background
+        applyStyleToAllWindows()
+        Self.save(textColor, forKey: Self.textColorKey)
+        Self.save(backgroundColor, forKey: Self.backgroundColorKey)
+    }
+
+    /// Opens the shared color panel with a title, an initial color, and an action for color changes.
+    private func showColorPanel(title: String, color: NSColor, action: Selector) {
+        let panel = NSColorPanel.shared
+        panel.setTarget(nil)
+        panel.setAction(nil)
+        panel.title = title
+        panel.color = color
+        panel.setTarget(self)
+        panel.setAction(action)
+        panel.orderFront(nil)
+    }
+
+    /// Applies the current font and colors to every window.
+    private func applyStyleToAllWindows() {
+        for window in windows {
+            guard let tv = (window.contentView as? NSScrollView)?.documentView as? NSTextView else { continue }
+            applyStyle(to: tv)
+        }
+    }
+
+    /// Applies the current font and colors to a text view.
+    private func applyStyle(to tv: NSTextView) {
+        tv.font = font
+        tv.textColor = textColor
+        tv.insertionPointColor = textColor
+        tv.backgroundColor = backgroundColor
+        tv.enclosingScrollView?.backgroundColor = backgroundColor
+    }
+
+    /// Returns the object saved under a key, or nil if there is no valid one.
+    private static func load<T: NSObject & NSSecureCoding>(_ type: T.Type, forKey key: String) -> T? {
+        guard let data = UserDefaults.standard.data(forKey: key) else { return nil }
+        return try? NSKeyedUnarchiver.unarchivedObject(ofClass: type, from: data)
+    }
+
+    /// Saves an object under a key, or logs an error if it cannot be archived.
+    private static func save(_ object: NSSecureCoding, forKey key: String) {
+        do {
+            let data = try NSKeyedArchiver.archivedData(withRootObject: object, requiringSecureCoding: true)
+            UserDefaults.standard.set(data, forKey: key)
+        } catch {
+            NSLog("Could not save %@: %@", key, error.localizedDescription)
+        }
+    }
+
+    private func item(_ title: String, _ action: Selector?, _ key: String,
+                      mods: NSEvent.ModifierFlags = .command, target: AnyObject? = nil,
+                      tag: Int = 0) -> NSMenuItem {
+        let i = NSMenuItem(title: title, action: action, keyEquivalent: key)
+        i.keyEquivalentModifierMask = mods
+        i.target = target
+        i.tag = tag
+        return i
+    }
+
+    private func submenu(_ title: String, _ items: [NSMenuItem]) -> NSMenuItem {
+        let m = NSMenu(title: title)
+        items.forEach { m.addItem($0) }
+        let parent = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        parent.submenu = m
+        return parent
+    }
+
+    private func buildMenu() {
+        let zoomInWithoutShift = item("Zoom In", #selector(zoom(_:)), "=", target: self, tag: 1)
+        zoomInWithoutShift.isHidden = true
+        zoomInWithoutShift.allowsKeyEquivalentWhenHidden = true
+
+        let main = NSMenu()
+        main.addItem(submenu(Self.appName, [
+            item("Quit \(Self.appName)", #selector(NSApplication.terminate(_:)), "q"),
+        ]))
+        main.addItem(submenu("File", [
+            item("New Window", #selector(newWindow), "n", target: self),
+            item("Close", #selector(NSWindow.performClose(_:)), "w"),
+        ]))
+        main.addItem(submenu("Edit", [
+            item("Undo", Selector(("undo:")), "z"),
+            item("Redo", Selector(("redo:")), "z", mods: [.command, .shift]),
+            .separator(),
+            item("Cut", #selector(NSText.cut(_:)), "x"),
+            item("Copy", #selector(NSText.copy(_:)), "c"),
+            item("Paste", #selector(NSText.paste(_:)), "v"),
+            item("Select All", #selector(NSText.selectAll(_:)), "a"),
+            .separator(),
+            item("Find\u{2026}", #selector(NSResponder.performTextFinderAction(_:)), "f",
+                 tag: NSTextFinder.Action.showFindInterface.rawValue),
+        ]))
+        main.addItem(submenu("Format", [
+            item("Show Fonts", #selector(NSFontManager.orderFrontFontPanel(_:)), "t", target: NSFontManager.shared),
+            .separator(),
+            item("Actual Size", #selector(resetZoom), "0", target: self),
+            item("Zoom In", #selector(zoom(_:)), "+", target: self, tag: 1),
+            zoomInWithoutShift,
+            item("Zoom Out", #selector(zoom(_:)), "-", target: self, tag: -1),
+            .separator(),
+            item("Text Color\u{2026}", #selector(showTextColorPanel), "", target: self),
+            item("Background Color\u{2026}", #selector(showBackgroundColorPanel), "", target: self),
+            item("Reset Colors", #selector(resetColors), "", target: self),
+        ]))
+        main.addItem(submenu("Window", [
+            item("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"),
+        ]))
+        NSApp.mainMenu = main
+    }
+}
+
+let app = NSApplication.shared
+let delegate = AppDelegate()
+app.delegate = delegate
+app.run()
+

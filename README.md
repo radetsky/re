@@ -1,0 +1,54 @@
+# redit
+
+A small plain-text scratchpad for macOS, written in Swift with AppKit.
+
+**redit does not save your text.** It cannot open or save files. When you close a window or quit the app, the text is gone, and there is no warning.
+
+You can open several windows, undo and redo changes, and search with the find bar. You can also change the font, its size, and the text and background colors from the Format menu. These settings apply to every window and are remembered the next time you start the app. The default colors follow the system's light or dark appearance, but colors you choose stay the same in both. To go back to the defaults, choose Format > Reset Colors. The default is the system monospaced font at 13 points, and sizes can range from 8 to 96 points. Spell checking, smart quotes, smart dashes, and autocorrect are off by default.
+
+## Build and run
+
+You need macOS and the Swift compiler, which comes with Xcode and the Xcode Command Line Tools.
+
+```sh
+make
+./redit
+```
+
+`make clean` moves the binary and the app bundle to the Trash. It needs the `trash` command.
+
+## Install
+
+```sh
+make install
+```
+
+This builds `redit.app` and copies it to `/Applications`, so you can open it from Spotlight or Finder. Run the same command to update it. If there is already a `redit.app` in `/Applications`, it goes to the Trash first, which needs the `trash` command. Quit redit before updating, and copy any text you want to keep.
+
+The installed app and `./redit` keep separate font and color settings.
+
+## Keyboard shortcuts
+
+| Shortcut | Action |
+| --- | --- |
+| Cmd+N | New window |
+| Cmd+W | Close window |
+| Cmd+M | Minimize window |
+| Cmd+F | Find |
+| Cmd+T | Show fonts |
+| Cmd++ or Cmd+= | Zoom in |
+| Cmd+- | Zoom out |
+| Cmd+0 | Reset to the default size |
+| Cmd+Z | Undo |
+| Cmd+Shift+Z | Redo |
+| Cmd+Q | Quit |
+
+The usual shortcuts for cut, copy, paste, and select all work too.
+
+The app keeps running after you close its last window. Press Cmd+N or click its Dock icon to open a new one.
+
+## License
+
+Copyright (C) 2026 Oleksii Radetskyi
+
+redit is licensed under the GNU Affero General Public License, version 3 or later (`AGPL-3.0-or-later`). It comes with no warranty. You can read the license at <https://www.gnu.org/licenses/agpl-3.0.html>.
