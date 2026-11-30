@@ -18,17 +18,55 @@
 
 import AppKit
 
+/// A text view that can show its insertion point as a translucent block over the next character.
+final class EditorTextView: NSTextView {
+    var usesBlockCursor = false {
+        didSet { needsDisplay = true }
+    }
+
+    /// Draws the insertion point in the selected cursor shape.
+    override func drawInsertionPoint(in rect: NSRect, color: NSColor, turnedOn flag: Bool) {
+        guard usesBlockCursor else { return super.drawInsertionPoint(in: rect, color: color, turnedOn: flag) }
+        guard flag else { return }
+        var block = rect
+        block.size.width = cursorCharacterWidth()
+        color.withAlphaComponent(0.5).setFill()
+        block.fill(using: .sourceOver)
+    }
+
+    /// Marks an area for redrawing that covers the whole cursor.
+    override func setNeedsDisplay(_ rect: NSRect, avoidAdditionalLayout flag: Bool) {
+        var dirty = rect
+        if usesBlockCursor { dirty.size.width += 2 * (font?.pointSize ?? 0) }
+        super.setNeedsDisplay(dirty, avoidAdditionalLayout: flag)
+    }
+
+    /// Returns the width of the character after the insertion point, or of a space at a line end.
+    private func cursorCharacterWidth() -> CGFloat {
+        let text = string as NSString
+        let location = selectedRange().location
+        var character = " "
+        if location < text.length {
+            let next = text.substring(with: text.rangeOfComposedCharacterSequence(at: location))
+            if next.rangeOfCharacter(from: .newlines) == nil && next != "\t" { character = next }
+        }
+        return (character as NSString).size(withAttributes: typingAttributes).width
+    }
+}
+
 final class AppDelegate: NSObject, NSApplicationDelegate, NSFontChanging, NSTextStorageDelegate {
     private static let appName = "redit"
     private static let fontKey = "font"
     private static let textColorKey = "textColor"
     private static let backgroundColorKey = "backgroundColor"
+    private static let blockCursorKey = "blockCursor"
     private static let defaultFontSize: CGFloat = 13
     private static let fontSizes: ClosedRange<CGFloat> = 8...96
 
     private var font = AppDelegate.loadFont()
     private var textColor = AppDelegate.load(NSColor.self, forKey: textColorKey) ?? .textColor
     private var backgroundColor = AppDelegate.load(NSColor.self, forKey: backgroundColorKey) ?? .textBackgroundColor
+    private var usesBlockCursor = UserDefaults.standard.bool(forKey: blockCursorKey)
     private var windows: [NSWindow] = []
     private var cascadePoint = NSPoint.zero
 
@@ -47,8 +85,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSFontChanging, NSText
     }
 
     @objc func newWindow() {
-        let scroll = NSTextView.scrollableTextView()
-        let tv = scroll.documentView as! NSTextView
+        let scroll = EditorTextView.scrollableTextView()
+        let tv = scroll.documentView as! EditorTextView
+        _ = tv.layoutManager
         tv.isRichText = false
         tv.allowsUndo = true
         tv.usesFindBar = true
@@ -126,6 +165,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSFontChanging, NSText
         setColors(text: .textColor, background: .textBackgroundColor)
     }
 
+    /// Switches every window between the block and the standard cursor and saves the choice.
+    @objc func toggleBlockCursor(_ sender: NSMenuItem) {
+        usesBlockCursor.toggle()
+        sender.state = usesBlockCursor ? .on : .off
+        applyStyleToAllWindows()
+        UserDefaults.standard.set(usesBlockCursor, forKey: Self.blockCursorKey)
+    }
+
     /// Keeps edited text in the current font and color.
     func textStorage(_ textStorage: NSTextStorage, willProcessEditing editedMask: NSTextStorageEditActions,
                      range editedRange: NSRange, changeInLength delta: Int) {
@@ -170,16 +217,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSFontChanging, NSText
         panel.orderFront(nil)
     }
 
-    /// Applies the current font and colors to every window.
+    /// Applies the current font, colors, and cursor shape to every window.
     private func applyStyleToAllWindows() {
         for window in windows {
-            guard let tv = (window.contentView as? NSScrollView)?.documentView as? NSTextView else { continue }
+            guard let tv = (window.contentView as? NSScrollView)?.documentView as? EditorTextView else { continue }
             applyStyle(to: tv)
         }
     }
 
-    /// Applies the current font and colors to a text view.
-    private func applyStyle(to tv: NSTextView) {
+    /// Applies the current font, colors, and cursor shape to a text view.
+    private func applyStyle(to tv: EditorTextView) {
+        tv.usesBlockCursor = usesBlockCursor
         tv.font = font
         tv.textColor = textColor
         tv.insertionPointColor = textColor
@@ -226,6 +274,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSFontChanging, NSText
         zoomInWithoutShift.isHidden = true
         zoomInWithoutShift.allowsKeyEquivalentWhenHidden = true
 
+        let blockCursor = item("Block Cursor", #selector(toggleBlockCursor(_:)), "", target: self)
+        blockCursor.state = usesBlockCursor ? .on : .off
+
         let main = NSMenu()
         main.addItem(submenu(Self.appName, [
             item("Quit \(Self.appName)", #selector(NSApplication.terminate(_:)), "q"),
@@ -257,6 +308,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSFontChanging, NSText
             item("Text Color\u{2026}", #selector(showTextColorPanel), "", target: self),
             item("Background Color\u{2026}", #selector(showBackgroundColorPanel), "", target: self),
             item("Reset Colors", #selector(resetColors), "", target: self),
+            .separator(),
+            blockCursor,
         ]))
         main.addItem(submenu("Window", [
             item("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"),
