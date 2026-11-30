@@ -1,5 +1,8 @@
 BIN := redit
-APP := build.noindex/redit.app
+BUILD_DIR := build.noindex
+APP := $(BUILD_DIR)/redit.app
+ICONSET := $(BUILD_DIR)/AppIcon.iconset
+ICON := $(BUILD_DIR)/AppIcon.icns
 INSTALL_DIR := /Applications
 INSTALLED_APP := $(INSTALL_DIR)/$(notdir $(APP))
 SOURCES := $(wildcard *.swift)
@@ -15,8 +18,13 @@ $(BIN): $(SOURCES) Makefile
 
 app: $(APP)
 
-$(APP): $(BIN) Info.plist Makefile
-	mkdir -p "$@/Contents/MacOS"
+$(ICON): icon/make_icon.swift Makefile
+	swift $< "$(ICONSET)"
+	iconutil --convert icns --output "$@" "$(ICONSET)"
+
+$(APP): $(BIN) $(ICON) Info.plist Makefile
+	mkdir -p "$@/Contents/MacOS" "$@/Contents/Resources"
+	cp "$(ICON)" "$@/Contents/Resources/"
 	cp Info.plist "$@/Contents/Info.plist"
 	cp "$(BIN)" "$@/Contents/MacOS/redit"
 	codesign --force --sign - "$@"
@@ -28,4 +36,4 @@ install: app
 
 clean:
 	@if [ -e "$(BIN)" ]; then trash "$(BIN)"; fi
-	@if [ -e "$(APP)" ]; then trash "$(APP)"; fi
+	@if [ -e "$(BUILD_DIR)" ]; then trash "$(BUILD_DIR)"; fi

@@ -15,7 +15,7 @@ make
 ./redit
 ```
 
-`make clean` moves the binary and the app bundle to the Trash. It needs the `trash` command.
+`make clean` moves the binary and the build directory to the Trash. It needs the `trash` command.
 
 ## Install
 

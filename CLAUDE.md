@@ -15,13 +15,13 @@ make
 ./redit
 ```
 
-`make` and `make compile` both build the binary. `make app` puts it in an ad-hoc signed `.app` bundle under `build.noindex/`. Spotlight skips directories with that suffix, so only the installed copy shows up in search. `make install` copies the bundle to `/Applications`, or to `INSTALL_DIR` if set, and moves any existing copy to the Trash first. `make clean` moves the binary and the bundle to the Trash. `make clean`, and `make install` when it replaces a copy, require the `trash` command.
+`make` and `make compile` both build the binary. `make app` puts it in an ad-hoc signed `.app` bundle under `build.noindex/`, with an icon that `icon/make_icon.swift` draws during the build. Spotlight skips directories with that suffix, so only the installed copy shows up in search. `make install` copies the bundle to `/Applications`, or to `INSTALL_DIR` if set, and moves any existing copy to the Trash first. `make clean` moves the binary and `build.noindex/` to the Trash. `make clean`, and `make install` when it replaces a copy, require the `trash` command.
 
 There are no tests or lint configuration.
 
 ## Architecture
 
-All the code is in one Swift source file. Top-level code creates the `NSApplication`, assigns an `AppDelegate`, and starts the event loop. The UI is built in code, without nibs or storyboards.
+All the app code is in one Swift source file in the root. The Makefile compiles every root `*.swift` file, so scripts go in subdirectories. Top-level code creates the `NSApplication`, assigns an `AppDelegate`, and starts the event loop. The UI is built in code, without nibs or storyboards.
 
 - **App lifecycle:** the app can run as a bare binary or from its `.app` bundle. `AppDelegate` sets the `.regular` activation policy at launch, which the bare binary needs. The app keeps running after its last window closes, and a reopen event with no visible windows creates a new one.
 - **Ownership:** `NSApplication.delegate` is a weak reference, so the top-level `delegate` constant keeps the delegate alive. Windows have `isReleasedWhenClosed = false` and are held in `AppDelegate.windows`. A `willCloseNotification` observer removes each one when it closes.
