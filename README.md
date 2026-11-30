@@ -2,6 +2,8 @@
 
 A small plain-text scratchpad for macOS, written in Swift with AppKit.
 
+<img src="docs/screenshot.png" width="287" alt="A re window showing an ASCII-art tree in green text on a black background">
+
 **re does not save your text.** It cannot open or save files. When you close a window or quit the app, the text is gone, and there is no warning.
 
 You can open several windows, undo and redo changes, and search with the find bar. You can also change the font, its size, and the text and background colors from the Format menu. These settings apply to every window and are remembered the next time you start the app. The default colors follow the system's light or dark appearance, but colors you choose stay the same in both. To go back to the defaults, choose Format > Reset Colors. Format > Block Cursor switches to a block cursor, and that choice is remembered too. The default is the system monospaced font at 13 points, and sizes can range from 8 to 96 points. Spell checking, smart quotes, smart dashes, and autocorrect are off by default.
