@@ -51,4 +51,4 @@ The app keeps running after you close its last window. Press Cmd+N or click its 
 
 Copyright (C) 2026 Oleksii Radetskyi
 
-redit is licensed under the GNU Affero General Public License, version 3 or later (`AGPL-3.0-or-later`). It comes with no warranty. You can read the license at <https://www.gnu.org/licenses/agpl-3.0.html>.
+redit is licensed under the GNU Affero General Public License, version 3 or later (`AGPL-3.0-or-later`). It comes with no warranty. See [LICENSE](LICENSE) for the full text.
