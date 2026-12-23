@@ -7,7 +7,7 @@ INSTALL_DIR := /Applications
 INSTALLED_APP := $(INSTALL_DIR)/$(notdir $(APP))
 SOURCES := $(wildcard *.swift)
 
-.PHONY: all compile app install clean
+.PHONY: all compile test app install clean
 
 all: compile
 
@@ -15,6 +15,11 @@ compile: $(BIN)
 
 $(BIN): $(SOURCES) Makefile
 	swiftc -O $(SOURCES) -o $@
+
+test:
+	mkdir -p $(BUILD_DIR)
+	swiftc Unwrap.swift tests/main.swift -o $(BUILD_DIR)/tests
+	$(BUILD_DIR)/tests
 
 app: $(APP)
 

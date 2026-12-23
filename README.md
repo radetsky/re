@@ -10,6 +10,12 @@ The saved text is not encrypted. The installed app keeps it in `~/Library/Applic
 
 You can open several windows, undo and redo changes, and search with the find bar. You can also change the font, its size, and the text and background colors from the Format menu. These settings apply to every window and are remembered the next time you start the app. The default colors follow the system's light or dark appearance, but colors you choose stay the same in both. To go back to the defaults, choose Format > Reset Colors. Format > Block Cursor switches to a block cursor, and that choice is remembered too. The default is the system monospaced font at 13 points, and sizes can range from 8 to 96 points. Spell checking, smart quotes, smart dashes, and autocorrect are off by default.
 
+## Text copied from a terminal
+
+Edit > Unwrap as Markdown cleans up text that you copied from a Claude Code session. It works on the selection, or on the whole window if nothing is selected, and you can undo it. It removes the message marker and the left margin, joins lines that the terminal wrapped, turns quote bars into `>`, and turns box tables into Markdown tables.
+
+The terminal does not show all Markdown syntax, so the command cannot restore bold text, backticks, or missing code fences. It guesses which lines were wrapped from the longest line, so check the result.
+
 ## Build and run
 
 You need macOS and the Swift compiler, which comes with Xcode and the Xcode Command Line Tools.
@@ -18,6 +24,8 @@ You need macOS and the Swift compiler, which comes with Xcode and the Xcode Comm
 make
 ./re
 ```
+
+`make test` runs the tests of the Markdown conversion.
 
 `make clean` moves the binary and the build directory to the Trash. It needs the `trash` command.
 
@@ -39,6 +47,7 @@ The installed app and `./re` keep separate settings and saved windows.
 | Cmd+W | Close window |
 | Cmd+M | Minimize window |
 | Cmd+F | Find |
+| Cmd+Shift+M | Unwrap as Markdown |
 | Cmd+T | Show fonts |
 | Cmd++ or Cmd+= | Zoom in |
 | Cmd+- | Zoom out |

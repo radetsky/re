@@ -41,6 +41,16 @@ final class EditorTextView: NSTextView {
         super.setNeedsDisplay(dirty, avoidAdditionalLayout: flag)
     }
 
+    /// Converts the selection, or all the text if nothing is selected, to Markdown. Undo restores it.
+    @objc func unwrapAsMarkdown() {
+        let text = string as NSString
+        let selection = selectedRange()
+        let range = selection.length > 0 ? selection : NSRange(location: 0, length: text.length)
+        let source = text.substring(with: range)
+        let result = markdown(fromCopied: source)
+        if result != source { insertText(result, replacementRange: range) }
+    }
+
     /// Returns the width of the character after the insertion point, or of a space at a line end.
     private func cursorCharacterWidth() -> CGFloat {
         let text = string as NSString
@@ -411,6 +421,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSFo
             item("Copy", #selector(NSText.copy(_:)), "c"),
             item("Paste", #selector(NSText.paste(_:)), "v"),
             item("Select All", #selector(NSText.selectAll(_:)), "a"),
+            .separator(),
+            item("Unwrap as Markdown", #selector(EditorTextView.unwrapAsMarkdown), "m", mods: [.command, .shift]),
             .separator(),
             item("Find\u{2026}", #selector(NSResponder.performTextFinderAction(_:)), "f",
                  tag: NSTextFinder.Action.showFindInterface.rawValue),
