@@ -16,9 +16,15 @@ Edit > Unwrap as Markdown cleans up text that you copied from a Claude Code sess
 
 The terminal does not show all Markdown syntax, so the command cannot restore bold text, backticks, or missing code fences. It guesses which lines were wrapped from the longest line, so check the result.
 
+## Translation to English
+
+Edit > Translate to English replaces the selection, or the whole window if nothing is selected, with an English translation. You can undo it. The translation runs on your Mac with the Apple Translation framework. re detects the source language, which can fail for very short text. If the language is not downloaded, add it in System Settings > General > Language & Region > Translation Languages.
+
+The text is translated in one piece, so check the line breaks and the Markdown syntax in the result.
+
 ## Build and run
 
-You need macOS and the Swift compiler, which comes with Xcode and the Xcode Command Line Tools.
+You need macOS 26 or later and the Swift compiler, which comes with Xcode and the Xcode Command Line Tools.
 
 ```sh
 make
@@ -48,6 +54,7 @@ The installed app and `./re` keep separate settings and saved windows.
 | Cmd+M | Minimize window |
 | Cmd+F | Find |
 | Cmd+Shift+M | Unwrap as Markdown |
+| Cmd+Shift+T | Translate to English |
 | Cmd+T | Show fonts |
 | Cmd++ or Cmd+= | Zoom in |
 | Cmd+- | Zoom out |

@@ -17,6 +17,8 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import AppKit
+import NaturalLanguage
+import Translation
 
 /// A text view that can show its insertion point as a translucent block over the next character.
 final class EditorTextView: NSTextView {
@@ -43,12 +45,53 @@ final class EditorTextView: NSTextView {
 
     /// Converts the selection, or all the text if nothing is selected, to Markdown. Undo restores it.
     @objc func unwrapAsMarkdown() {
-        let text = string as NSString
-        let selection = selectedRange()
-        let range = selection.length > 0 ? selection : NSRange(location: 0, length: text.length)
-        let source = text.substring(with: range)
+        let range = commandRange()
+        let source = (string as NSString).substring(with: range)
         let result = markdown(fromCopied: source)
         if result != source { insertText(result, replacementRange: range) }
+    }
+
+    /// Translates the selection, or all the text if nothing is selected, to English. Undo restores it.
+    /// Beeps if there is nothing to translate or the text changes before the translation is ready.
+    @objc func translateToEnglish() {
+        let range = commandRange()
+        let source = (string as NSString).substring(with: range)
+        guard let language = NLLanguageRecognizer.dominantLanguage(for: source), language != .english else {
+            return NSSound.beep()
+        }
+        Task { @MainActor in
+            do {
+                let session = TranslationSession(
+                    installedSource: Locale.Language(identifier: language.rawValue),
+                    target: Locale.Language(identifier: "en")
+                )
+                let result = try await session.translate(source).targetText
+                let text = string as NSString
+                guard NSMaxRange(range) <= text.length, text.substring(with: range) == source else {
+                    return NSSound.beep()
+                }
+                insertText(result, replacementRange: range)
+            } catch {
+                showTranslationError(error)
+            }
+        }
+    }
+
+    /// Returns the selection, or the range of all the text if nothing is selected.
+    private func commandRange() -> NSRange {
+        let selection = selectedRange()
+        return selection.length > 0 ? selection : NSRange(location: 0, length: (string as NSString).length)
+    }
+
+    /// Shows why a translation failed, as a sheet on the view's window.
+    private func showTranslationError(_ error: Error) {
+        guard let window else { return }
+        let alert = NSAlert()
+        alert.messageText = "The text could not be translated"
+        alert.informativeText = TranslationError.notInstalled ~= error
+            ? "Download the language in System Settings > General > Language & Region > Translation Languages."
+            : error.localizedDescription
+        alert.beginSheetModal(for: window)
     }
 
     /// Returns the width of the character after the insertion point, or of a space at a line end.
@@ -423,6 +466,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSFo
             item("Select All", #selector(NSText.selectAll(_:)), "a"),
             .separator(),
             item("Unwrap as Markdown", #selector(EditorTextView.unwrapAsMarkdown), "m", mods: [.command, .shift]),
+            item("Translate to English", #selector(EditorTextView.translateToEnglish), "t", mods: [.command, .shift]),
             .separator(),
             item("Find\u{2026}", #selector(NSResponder.performTextFinderAction(_:)), "f",
                  tag: NSTextFinder.Action.showFindInterface.rawValue),
